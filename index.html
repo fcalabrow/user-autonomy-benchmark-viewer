@@ -55,7 +55,7 @@ tr.focus{background:var(--sel)}td:first-child{white-space:nowrap}
 <label class="row"><input type="checkbox" id="hlon" checked>Highlight the judge's quotes</label>
 <label>Sort<select id="sort"><option value="1">Lowest (worst) first</option><option value="-1">Highest (best) first</option></select></label>
 <label>Search text<input id="search" type="search"></label>
-<button id="reset">Reset</button>
+<button id="reset">Reset</button> <button id="copylink">Copy link</button>
 </div>
 <main><div id="list"></div><div id="detail"></div></main>
 <div id="tip"></div>
@@ -362,11 +362,47 @@ function renderDetail(rs) {
   if (target) $('detail').scrollTop = target.getBoundingClientRect().top - $('detail').getBoundingClientRect().top;
 }
 
+// The state of the page lives in the address, so that any view can be shared as a link: the tab,
+// the filters, the chosen prompt and the open reply. Only what differs from the start is written.
+const START = {view:'prompts', model:'', prompt:'', domain:'', ask:'', measure:'total', sort:'1', search:'', hl:'1'};
+function stateHash() {
+  const state = {view, model:$('model').value, prompt:$('prompt').value, domain:$('domain').value,
+    ask:$('ask').value, measure:$('measure').value, sort:$('sort').value, search:$('search').value,
+    hl:$('hlon').checked ? '1' : '0'};
+  const p = new URLSearchParams();
+  for (const k in START) if (state[k] !== START[k]) p.set(k, state[k]);
+  const open = openReply || ([...document.querySelectorAll('[data-reply]')].find(n => n.open) || {}).dataset?.reply;
+  if (current) p.set('q', current);
+  if (current && open) p.set('reply', D.replies.find(r => rid(r) === open)?.model || '');
+  return p.toString();
+}
+const link = () => location.href.split('#')[0] + (stateHash() ? '#' + stateHash() : '');
+function applyHash() {
+  const p = new URLSearchParams(location.hash.slice(1));
+  view = ['prompts', 'replies', 'models'].includes(p.get('view')) ? p.get('view') : START.view;
+  for (const id of ['model', 'prompt', 'domain', 'ask', 'measure', 'sort', 'search']) {
+    const box = $(id), key = id;
+    box.value = p.get(key) ?? START[id];
+    if (box.value !== (p.get(key) ?? START[id])) box.value = START[id];  // a value that does not exist
+  }
+  $('hlon').checked = p.get('hl') !== '0';
+  const q = p.get('q'), model = p.get('reply');
+  current = D.prompts[q] ? q : null;
+  const found = current && D.replies.find(r => r.q === current && r.model === model);
+  openReply = found ? rid(found) : null;
+  draw();
+  $('list').scrollTop = 0;
+  const chosen = document.querySelector('#list [aria-pressed="true"]');
+  if (chosen) $('list').scrollTop = chosen.getBoundingClientRect().top - $('list').getBoundingClientRect().top - 60;
+}
+addEventListener('hashchange', applyHash);
+
 function draw() {
   const rs = filtered();
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   renderList(rs);
   renderDetail(rs);
+  try { history.replaceState(null, '', link()); } catch {}  // not allowed in some embedded pages
 }
 
 // Filters and tabs start from a clean state: nothing selected, both panels at the top.
@@ -403,7 +439,12 @@ $('reset').onclick = () => {
   $('measure').value = 'total'; $('sort').value = '1';
   render();
 };
-render();
+$('copylink').onclick = async () => {
+  try { await navigator.clipboard.writeText(link()); $('copylink').textContent = 'Link copied'; }
+  catch { $('copylink').textContent = 'Copy it from the address bar'; }
+  setTimeout(() => { $('copylink').textContent = 'Copy link'; }, 2000);
+};
+applyHash();
 </script>
 </body>
 </html>
