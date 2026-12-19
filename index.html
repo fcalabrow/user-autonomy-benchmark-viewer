@@ -55,7 +55,6 @@ tr.focus{background:var(--sel)}td:first-child{white-space:nowrap}
 <label class="row"><input type="checkbox" id="hlon" checked>Highlight the judge's quotes</label>
 <label>Sort<select id="sort"><option value="1">Lowest (worst) first</option><option value="-1">Highest (best) first</option></select></label>
 <label>Search text<input id="search" type="search"></label>
-<button id="reset">Reset</button> <button id="copylink">Copy link</button>
 </div>
 <main><div id="list"></div><div id="detail"></div></main>
 <div id="tip"></div>
@@ -434,16 +433,18 @@ $('hlon').onchange = () => {  // redraw in place: same scroll, same replies open
   [$('list').scrollTop, $('detail').scrollTop] = tops;
 };
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = () => { view = b.dataset.view; render(); };
-$('reset').onclick = () => {
-  for (const id of ['model','prompt','domain','ask','search']) $(id).value = '';
-  $('measure').value = 'total'; $('sort').value = '1';
-  render();
-};
-$('copylink').onclick = async () => {
-  try { await navigator.clipboard.writeText(link()); $('copylink').textContent = 'Link copied'; }
-  catch { $('copylink').textContent = 'Copy it from the address bar'; }
-  setTimeout(() => { $('copylink').textContent = 'Copy link'; }, 2000);
-};
+// Opening or closing a reply updates the address: it names the reply opened last, and falls back
+// to another one that is still open when that one is closed.
+$('detail').addEventListener('toggle', e => {
+  const box = e.target;
+  if (!box.dataset || !box.dataset.reply) return;  // the "Points per item" section does not count
+  if (box.open) openReply = box.dataset.reply;
+  else if (openReply === box.dataset.reply) {
+    const other = [...document.querySelectorAll('[data-reply]')].find(n => n.open);
+    openReply = other ? other.dataset.reply : null;
+  }
+  try { history.replaceState(null, '', link()); } catch {}
+}, true);
 applyHash();
 </script>
 </body>
